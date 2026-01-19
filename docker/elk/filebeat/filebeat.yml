@@ -1,0 +1,45 @@
+filebeat.inputs:
+  - type: filestream
+    id: aem-error-log
+    enabled: true
+    paths:
+      - /aem/logs/error.log
+      - /aem/logs/error*.log
+
+    # Handle Java stack traces
+    parsers:
+      - multiline:
+          type: pattern
+          pattern: '^\d{2}\.\d{2}\.\d{4}'
+          negate: true
+          match: after
+
+processors:
+  - dissect:
+      tokenizer: "%{timestamp} *%{log.level}* [%{thread}] %{logger} %{message}"
+      field: "message"
+      target_prefix: "aem"
+
+  - timestamp:
+      field: "aem.timestamp"
+      layouts:
+        - "02.01.2006 15:04:05.000"
+      timezone: "Local"
+
+  - add_fields:
+      target: service
+      fields:
+        name: aem-author
+        environment: local
+
+  - drop_fields:
+      fields: ["aem.timestamp"]
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "aem-error-logs-%{+yyyy.MM.dd}"
+
+setup.template.enabled: true
+setup.template.name: "aem-error-logs"
+setup.template.pattern: "aem-error-logs-*"
+setup.ilm.enabled: false
